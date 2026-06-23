@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import api from '../utils/api';
 
 const HealthEntry = () => {
-    const navigate = useNavigate();
     const [entry, setEntry] = useState({
         systolicBP: '', diastolicBP: '', weight: '', bloodSugar: '', bodyTemp: '', bmi: '', heartRate: '',
         previousComplications: 0, preexistingDiabetes: 0, gestationalDiabetes: 0, mentalHealth: 0,
