@@ -13,13 +13,16 @@ const getInsights = async (req, res) => {
 
         const weightTrend = entries.map(e => ({ date: e.date, weight: e.weight })).filter(e => e.weight);
         const sugarTrend = entries.map(e => ({ date: e.date, bloodSugar: e.bloodSugar })).filter(e => e.bloodSugar);
+        const tempTrend = entries.map(e => ({ date: e.date, bodyTemp: e.bodyTemp })).filter(e => e.bodyTemp);
+        const bmiTrend = entries.map(e => ({ date: e.date, bmi: e.bmi })).filter(e => e.bmi);
+        const heartRateTrend = entries.map(e => ({ date: e.date, heartRate: e.heartRate })).filter(e => e.heartRate);
         
         const riskTrend = risks.map(r => ({
             date: r.date,
             riskLevel: r.riskLevel === 'Low Risk' ? 1 : (r.riskLevel === 'Medium Risk' ? 2 : 3)
         }));
 
-        res.json({ bpTrend, weightTrend, sugarTrend, riskTrend });
+        res.json({ bpTrend, weightTrend, sugarTrend, tempTrend, bmiTrend, heartRateTrend, riskTrend });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

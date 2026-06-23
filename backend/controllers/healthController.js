@@ -7,7 +7,8 @@ const createEntry = async (req, res) => {
         store.healthEntries.push(entry);
         
         // Trigger auto risk assessment on new health entry
-        const riskResult = analyzeRisk(entry, null);
+        const profile = store.profiles.find(p => p.user === req.user._id);
+        const riskResult = await analyzeRisk(entry, profile);
         const assessment = {
             _id: Date.now().toString() + "risk",
             user: req.user._id,

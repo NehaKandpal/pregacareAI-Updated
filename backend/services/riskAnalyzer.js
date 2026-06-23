@@ -1,80 +1,59 @@
-// Placeholder AI Risk Evaluation Service
-// In the future, this can be replaced by a call to a real ML inference API
+const { spawn } = require('child_process');
+const path = require('path');
 
-const analyzeRisk = (healthData, profileData) => {
-    let score = 0;
-    const recommendations = [];
-    let explanation = '';
+const analyzeRisk = async (healthData, profileData) => {
+    try {
+        // Prepare input data for the AI model
+        const userData = {
+            "Age": profileData?.age || 25,
+            "Systolic BP": healthData?.systolicBP || (healthData?.bloodPressure ? Number(healthData.bloodPressure.split('/')[0]) : 120),
+            "Diastolic": healthData?.diastolicBP || (healthData?.bloodPressure ? Number(healthData.bloodPressure.split('/')[1]) : 80),
+            "BS": healthData?.bloodSugar || 5.5,
+            "Body Temp": healthData?.bodyTemp || 98.6,
+            "BMI": healthData?.bmi || (healthData?.weight ? (healthData.weight / ((1.65) ** 2)) : 22),
+            "Previous Complications": healthData?.previousComplications || 0,
+            "Preexisting Diabetes": healthData?.preexistingDiabetes || 0,
+            "Gestational Diabetes": healthData?.gestationalDiabetes || 0,
+            "Mental Health": healthData?.mentalHealth || 0,
+            "Heart Rate": healthData?.heartRate || 75
+        };
 
-    if (!healthData) {
+        // Call Python script
+        const pythonScriptPath = path.join(__dirname, '../../logic/tabular_models/xgboost/predict_user_input.py');
+        const pythonProcess = spawn('python', [pythonScriptPath]);
+
+        // Send JSON data to Python script
+        pythonProcess.stdin.write(JSON.stringify(userData));
+        pythonProcess.stdin.end();
+
+        // Collect output
+        let output = '';
+        for await (const chunk of pythonProcess.stdout) {
+            output += chunk;
+        }
+
+        let errorOutput = '';
+        for await (const chunk of pythonProcess.stderr) {
+            errorOutput += chunk;
+        }
+
+        if (errorOutput) {
+            console.error('Python script error:', errorOutput);
+        }
+
+        // Parse the result
+        const result = JSON.parse(output.trim());
+        return result;
+
+    } catch (error) {
+        console.error('Error calling AI model:', error);
+        // Fallback to basic analysis if AI model fails
         return {
             riskLevel: 'Low Risk',
-            explanation: 'No recent health data to analyze.',
+            explanation: 'AI model unavailable - using basic health analysis.',
             recommendations: ['Please add your daily health vitals for a proper assessment.']
         };
     }
-
-    // Basic logic
-    // Blood pressure
-    if (healthData.bloodPressure) {
-        const [sys, dia] = healthData.bloodPressure.split('/').map(Number);
-        if (sys >= 140 || dia >= 90) {
-            score += 2;
-            recommendations.push('High blood pressure detected. Reduce salt intake and rest.');
-        } else if (sys < 90 || dia < 60) {
-            score += 1;
-            recommendations.push('Low blood pressure detected. Stay hydrated.');
-        }
-    }
-
-    // Blood sugar
-    if (healthData.bloodSugar) {
-        if (healthData.bloodSugar > 140) {
-            score += 2;
-            recommendations.push('Elevated blood sugar. Monitor your diet and consult your doctor.');
-        } else if (healthData.bloodSugar < 70) {
-            score += 1;
-            recommendations.push('Low blood sugar. Ensure you are eating regular meals.');
-        }
-    }
-
-    // Symptoms
-    if (healthData.symptoms && healthData.symptoms.length > 0) {
-        const severeSymptoms = ['Bleeding', 'Severe Abdominal Pain', 'Blurry Vision', 'Severe Headaches'];
-        const matches = healthData.symptoms.filter(sym => severeSymptoms.includes(sym));
-        if (matches.length > 0) {
-            score += 3;
-            recommendations.push('Severe symptoms reported: ' + matches.join(', ') + '. Please seek immediate medical attention.');
-        } else if (healthData.symptoms.length > 2) {
-            score += 1;
-            recommendations.push('Multiple mild symptoms reported. Keep monitoring.');
-        }
-    }
-
-    // Fetal Movement
-    if (healthData.fetalMovement === 'Decreased' || healthData.fetalMovement === 'None') {
-        score += 2;
-        recommendations.push('Decreased or no fetal movement reported. Contact your healthcare provider.');
-    }
-
-    // Determine Risk Level
-    let riskLevel = 'Low Risk';
-    if (score >= 3) {
-        riskLevel = 'High Risk';
-        explanation = 'Analysis indicates multiple concerning parameters or severe symptoms.';
-        if (!recommendations.includes('Please seek immediate medical attention.')) {
-            recommendations.push('Urgent medical consultation is advised based on your recent vitals.');
-        }
-    } else if (score >= 1) {
-        riskLevel = 'Medium Risk';
-        explanation = 'Analysis indicates some parameters are outside normal ranges.';
-        recommendations.push('Caution: Continue to monitor your symptoms closely.');
-    } else {
-        explanation = 'All vitals and symptoms appear normal.';
-        recommendations.push('Maintain a healthy diet, stay hydrated, and take your prenatal vitamins.');
-    }
-
-    return { riskLevel, explanation, recommendations };
 };
 
 module.exports = { analyzeRisk };

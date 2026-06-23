@@ -8,7 +8,7 @@ const analyzeLatestRisk = async (req, res) => {
         
         const profile = store.profiles.find(p => p.user === req.user._id);
 
-        const riskResult = analyzeRisk(latestEntry, profile);
+        const riskResult = await analyzeRisk(latestEntry, profile);
 
         const assessment = {
             _id: Date.now().toString(),

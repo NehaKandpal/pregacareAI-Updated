@@ -1,7 +1,10 @@
 
 import os
+import sys
+import json
 import joblib
 import pandas as pd
+from datetime import datetime
 
 # ============================================
 # Configuration & Paths
@@ -13,17 +16,11 @@ SAVED_MODELS_DIR = os.path.join(BASE_DIR, "../../../saved_models")
 # Load All Required Assets
 # ============================================
 def load_assets():
-    print("\n" + "-"*50)
-    print("Loading model and resources...")
-    print("-"*50)
-    
     # Load all assets
-    model = joblib.load(os.path.join(SAVED_MODELS_DIR, "xgboost.pkl"))  # Using XGBoost as default
+    model = joblib.load(os.path.join(SAVED_MODELS_DIR, "xgboost.pkl"))
     label_encoder = joblib.load(os.path.join(SAVED_MODELS_DIR, "label_encoder.pkl"))
     feature_medians = joblib.load(os.path.join(SAVED_MODELS_DIR, "feature_medians.pkl"))
     feature_names = joblib.load(os.path.join(SAVED_MODELS_DIR, "feature_names.pkl"))
-    
-    print("[OK] Model and resources loaded successfully!")
     return model, label_encoder, feature_medians, feature_names
 
 # ============================================
@@ -44,32 +41,48 @@ VALID_RANGES = {
 }
 
 # ============================================
-# Helper Functions
+# Predict Function
 # ============================================
-def get_numeric_input(prompt, min_val, max_val):
-    while True:
-        try:
-            value = float(input(prompt))
-            if min_val <= value <= max_val:
-                return value
-            else:
-                print(f"\n[ERROR] Please enter a value between {min_val} and {max_val}. Try again.\n")
-        except ValueError:
-            print("\n[ERROR] Please enter a valid number. Try again.\n")
-
-def get_binary_input(prompt):
-    while True:
-        response = input(prompt + "\n    1. Yes\n    0. No\n    Enter your choice: ").strip()
-        if response in ["1", "0"]:
-            return int(response)
-        else:
-            print("\n[ERROR] Please enter either 1 (Yes) or 0 (No). Try again.\n")
+def predict(user_data):
+    # Load assets
+    model, label_encoder, feature_medians, feature_names = load_assets()
+    
+    # Convert user data to DataFrame and ensure features match training
+    input_df = pd.DataFrame([user_data])[feature_names]
+    
+    # Fill any missing values with training medians
+    input_df = input_df.fillna(pd.Series(feature_medians))
+    
+    # Predict
+    prediction = model.predict(input_df)
+    risk_level = label_encoder.inverse_transform(prediction)[0]
+    
+    # Map to UI labels
+    ui_risk_level = "High Risk" if risk_level == "High" else "Low Risk"
+    
+    return {
+        "riskLevel": ui_risk_level,
+        "originalRiskLevel": risk_level,
+        "explanation": f"AI Risk Assessment: {ui_risk_level}",
+        "recommendations": [
+            "Please consult a healthcare professional immediately!" if ui_risk_level == "High Risk" 
+            else "Great! Continue with regular prenatal check-ups."
+        ]
+    }
 
 # ============================================
-# Main Function
+# Main Function (handles both CLI and JSON input)
 # ============================================
 def main():
-    # Print welcome message
+    # Check if input is from stdin (JSON)
+    if not sys.stdin.isatty():
+        # Read JSON from stdin
+        input_data = json.load(sys.stdin)
+        result = predict(input_data)
+        print(json.dumps(result))
+        return
+    
+    # Original CLI mode
     print("\n" + "="*60)
     print("          PREGNANCY RISK ASSESSMENT TOOL          ")
     print("="*60)
@@ -78,11 +91,31 @@ def main():
     
     # Load assets
     model, label_encoder, feature_medians, feature_names = load_assets()
+    print("[OK] Model and resources loaded successfully!")
     
     # Get user inputs
     print("\n" + "="*60)
     print("Please Enter Your Health Details:")
     print("="*60)
+    
+    def get_numeric_input(prompt, min_val, max_val):
+        while True:
+            try:
+                value = float(input(prompt))
+                if min_val <= value <= max_val:
+                    return value
+                else:
+                    print(f"\n[ERROR] Please enter a value between {min_val} and {max_val}. Try again.\n")
+            except ValueError:
+                print("\n[ERROR] Please enter a valid number. Try again.\n")
+
+    def get_binary_input(prompt):
+        while True:
+            response = input(prompt + "\n    1. Yes\n    0. No\n    Enter your choice: ").strip()
+            if response in ["1", "0"]:
+                return int(response)
+            else:
+                print("\n[ERROR] Please enter either 1 (Yes) or 0 (No). Try again.\n")
     
     user_data = {
         "Age": get_numeric_input(f"\n1. Age (years, {VALID_RANGES['Age'][0]} to {VALID_RANGES['Age'][1]}): ", *VALID_RANGES["Age"]),
@@ -112,42 +145,25 @@ def main():
         return
     
     # --- Task 1: Save collected data ---
-    # Create the directory if it doesn't exist
     collected_tblr_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), 
         "../../../datasets/collected_tblr_dataset"
     )
     os.makedirs(collected_tblr_dir, exist_ok=True)
     
-    # Generate a unique filename
-    from datetime import datetime
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     csv_filename = os.path.join(collected_tblr_dir, f"collected_data_{timestamp}.csv")
-    
-    # Save to CSV
-    import pandas as pd
     pd.DataFrame([user_data]).to_csv(csv_filename, index=False)
     print(f"\n[OK] Data saved successfully to {csv_filename}")
     # ------------------------------
     
-    # Convert user data to DataFrame and ensure features match training
-    input_df = pd.DataFrame([user_data])[feature_names]
+    result = predict(user_data)
     
-    # Fill any missing values (though user shouldn't have any) with training medians
-    input_df = input_df.fillna(pd.Series(feature_medians))
-    
-    # Predict
-    print("\n" + "="*60)
-    print("Calculating Risk Level...")
-    prediction = model.predict(input_df)
-    risk_level = label_encoder.inverse_transform(prediction)[0]
-    
-    # Display result
     print("\n" + "="*60)
     print("                      RISK PREDICTION RESULT                      ")
     print("="*60)
     
-    if risk_level == "High":
+    if result["riskLevel"] == "High Risk":
         print("\n" + "*"*60)
         print("                    HIGH RISK LEVEL DETECTED                    ")
         print("*"*60)
